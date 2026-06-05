@@ -926,12 +926,18 @@ class MainWindow(QMainWindow):
 
     def _apply_theme(self, theme: str, dialog):
         colors = {
-            "dark": ("#1e1e1e", "#252526", "#d4d4d4", "#3c3c3c", "#555"),
-            "light": ("#ffffff", "#f0f0f0", "#1e1e1e", "#e0e0e0", "#ccc"),
-            "dark_high": ("#000000", "#0a0a0a", "#ffffff", "#333333", "#555"),
-            "green": ("#c7edcc", "#b8d9be", "#3a3a3a", "#a8c9ae", "#888"),
+            "dark": ("#1e1e1e", "#252526", "#d4d4d4", "#3c3c3c", "#555", "#858585", "#0e639c"),
+            "light": ("#ffffff", "#f0f0f0", "#1e1e1e", "#e0e0e0", "#ccc", "#666666", "#0078d4"),
+            "dark_high": ("#000000", "#0a0a0a", "#ffffff", "#333333", "#555", "#aaaaaa", "#0099ff"),
+            "green": ("#c7edcc", "#b8d9be", "#3a3a3a", "#a8c9ae", "#888", "#555555", "#2d8c3e"),
         }
-        bg, panel, fg, input_bg, border = colors.get(theme, colors["dark"])
+        bg, panel, fg, input_bg, border, line_fg, accent = colors.get(theme, colors["dark"])
+
+        self._theme_data = {
+            "bg": bg, "panel": panel, "fg": fg,
+            "input_bg": input_bg, "border": border,
+            "line_fg": line_fg, "accent": accent
+        }
 
         self.setStyleSheet(f"""
             QMainWindow {{ background-color: {panel}; }}
@@ -950,6 +956,7 @@ class MainWindow(QMainWindow):
                     }}
                 """)
             if doc.line_area:
+                doc.line_area.set_colors(bg, panel, line_fg)
                 doc.line_area.update()
 
         self.find_widget.setStyleSheet(f"""
@@ -957,6 +964,8 @@ class MainWindow(QMainWindow):
                 background-color: {panel};
                 border-bottom: 1px solid {border};
             }}
+            QLineEdit {{ background-color: {input_bg}; color: {fg}; border: 1px solid {border}; }}
+            QLabel {{ color: {fg}; }}
         """)
 
         self.status_bar.setStyleSheet(f"""
@@ -964,9 +973,8 @@ class MainWindow(QMainWindow):
             QStatusBar::item {{ border: none; }}
         """)
 
-        self.tab_bar.setStyleSheet(f"""
-            QWidget {{ background-color: {panel}; }}
-        """)
+        self.tab_bar.set_theme_colors(bg, panel, fg, accent, line_fg)
+        self.tab_bar.update()
 
         if dialog:
             dialog.accept()

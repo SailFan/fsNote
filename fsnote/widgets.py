@@ -18,6 +18,14 @@ class LineNumberArea(QWidget):
         super().__init__(editor)
         self.editor = editor
         self.setFixedWidth(self._width())
+        self._bg_color = "#252526"
+        self._panel_color = "#252526"
+        self._line_color = "#858585"
+
+    def set_colors(self, bg: str, panel: str, line: str):
+        self._bg_color = bg
+        self._panel_color = panel
+        self._line_color = line
 
     def _width(self) -> int:
         blocks = self.editor.blockCount()
@@ -41,9 +49,9 @@ class LineNumberArea(QWidget):
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        painter.fillRect(event.rect(), QColor("#252526"))
+        painter.fillRect(event.rect(), QColor(self._panel_color))
 
-        painter.setPen(QColor("#2d2d2d"))
+        painter.setPen(QColor(self._bg_color).darker(120).name())
         painter.drawLine(self.width() - 1, 0, self.width() - 1, self.height())
 
         fmt = self.editor.font()
@@ -60,13 +68,13 @@ class LineNumberArea(QWidget):
                 number = str(block_number + 1)
                 h = int(fmt.pointSize() * 1.5)
                 if block_number == current_line:
-                    painter.setPen(QColor("#d4d4d4"))
+                    painter.setPen(QColor(self._line_color))
                     painter.drawText(
                         0, top, self.width() - 5, h,
                         int(Qt.AlignmentFlag.AlignRight), number
                     )
                 else:
-                    painter.setPen(QColor("#858585"))
+                    painter.setPen(QColor(self._line_color).darker(140).name())
                     painter.drawText(
                         0, top, self.width() - 5, h,
                         int(Qt.AlignmentFlag.AlignRight), number
@@ -94,19 +102,43 @@ class TabBar(QWidget):
         self._layout.setSpacing(1)
         self._layout.addStretch()
         self._selected_doc: Document | None = None
+        self._bg = "#1e1e1e"
+        self._panel = "#252526"
+        self._fg = "#d4d4d4"
+        self._accent = "#0e639c"
+        self._muted = "#858585"
 
         new_btn = QPushButton("+")
         new_btn.setFixedSize(28, 28)
-        new_btn.setStyleSheet("""
-            QPushButton {
+        new_btn.setStyleSheet(f"""
+            QPushButton {{
                 background: transparent;
-                color: #858585;
+                color: {self._muted};
                 border: none;
                 font-size: 18px;
                 font-weight: bold;
-            }
-            QPushButton:hover { color: #d4d4d4; }
+            }}
+            QPushButton:hover {{ color: {self._fg}; }}
         """)
+
+    def set_theme_colors(self, bg: str, panel: str, fg: str, accent: str, muted: str):
+        self._bg = bg
+        self._panel = panel
+        self._fg = fg
+        self._accent = accent
+        self._muted = muted
+        self.setStyleSheet(f"QWidget {{ background-color: {panel}; }}")
+        for d, tab in self._tabs:
+            tab.set_colors(bg, panel, fg, accent, muted)
+        # update new button
+        for child in self.findChildren(QPushButton):
+            child.setStyleSheet(f"""
+                QPushButton {{
+                    background: transparent; border: none; font-size: 18px;
+                    font-weight: bold; color: {muted};
+                }}
+                QPushButton:hover {{ color: {fg}; }}
+            """)
         new_btn.clicked.connect(self.new_tab_requested.emit)
         self._layout.addWidget(new_btn)
 
@@ -151,6 +183,18 @@ class _TabButton(QWidget):
         font = self.font()
         font.setPointSize(font.pointSize() + 2)
         self.setFont(font)
+        self._bg = "#1e1e1e"
+        self._panel = "#252526"
+        self._fg = "#d4d4d4"
+        self._accent = "#0e639c"
+        self._muted = "#858585"
+
+    def set_colors(self, bg: str, panel: str, fg: str, accent: str, muted: str):
+        self._bg = bg
+        self._panel = panel
+        self._fg = fg
+        self._accent = accent
+        self._muted = muted
 
     def set_selected(self, selected: bool):
         self._selected = selected
@@ -194,13 +238,13 @@ class _TabButton(QWidget):
         rect = self.rect()
 
         if self._selected:
-            painter.fillRect(rect, QColor("#2d2d2d"))
-            painter.setPen(QColor("#0e639c"))
+            painter.fillRect(rect, QColor(self._panel))
+            painter.setPen(QColor(self._accent))
             painter.drawLine(0, rect.height() - 2, rect.width(), rect.height() - 2)
         else:
-            painter.fillRect(rect, QColor("#1e1e1e"))
+            painter.fillRect(rect, QColor(self._bg))
 
-        painter.setPen(QColor("#d4d4d4") if self._selected else QColor("#858585"))
+        painter.setPen(QColor(self._fg) if self._selected else QColor(self._muted))
         painter.setFont(self.font())
 
         text = self._doc.file_name
@@ -211,7 +255,7 @@ class _TabButton(QWidget):
 
         # close button
         close_rect = QRect(rect.width() - 22, (rect.height() - 16) // 2, 16, 16)
-        painter.setPen(QColor("#858585"))
+        painter.setPen(QColor(self._muted))
         painter.drawText(close_rect, int(Qt.AlignmentFlag.AlignCenter), "×")
 
         painter.end()
