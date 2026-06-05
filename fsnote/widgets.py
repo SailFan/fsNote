@@ -51,7 +51,10 @@ class LineNumberArea(QWidget):
         painter = QPainter(self)
         painter.fillRect(event.rect(), QColor(self._panel_color))
 
-        painter.setPen(QColor(self._bg_color).darker(120).name())
+        sep = QColor(self._panel_color).lighter(150)
+        if sep.value() > 180:
+            sep = sep.darker(120)
+        painter.setPen(sep)
         painter.drawLine(self.width() - 1, 0, self.width() - 1, self.height())
 
         fmt = self.editor.font()
@@ -74,7 +77,8 @@ class LineNumberArea(QWidget):
                         int(Qt.AlignmentFlag.AlignRight), number
                     )
                 else:
-                    painter.setPen(QColor(self._line_color).darker(140).name())
+                    muted = QColor(self._line_color).darker(140) if QColor(self._line_color).value() > 60 else QColor(self._line_color).lighter(200)
+                    painter.setPen(muted)
                     painter.drawText(
                         0, top, self.width() - 5, h,
                         int(Qt.AlignmentFlag.AlignRight), number
@@ -108,9 +112,9 @@ class TabBar(QWidget):
         self._accent = "#0e639c"
         self._muted = "#858585"
 
-        new_btn = QPushButton("+")
-        new_btn.setFixedSize(28, 28)
-        new_btn.setStyleSheet(f"""
+        self._new_btn = QPushButton("+")
+        self._new_btn.setFixedSize(28, 28)
+        self._new_btn.setStyleSheet(f"""
             QPushButton {{
                 background: transparent;
                 color: {self._muted};
@@ -120,6 +124,8 @@ class TabBar(QWidget):
             }}
             QPushButton:hover {{ color: {self._fg}; }}
         """)
+        self._new_btn.clicked.connect(self.new_tab_requested.emit)
+        self._layout.addWidget(self._new_btn)
 
     def set_theme_colors(self, bg: str, panel: str, fg: str, accent: str, muted: str):
         self._bg = bg
@@ -130,20 +136,18 @@ class TabBar(QWidget):
         self.setStyleSheet(f"QWidget {{ background-color: {panel}; }}")
         for d, tab in self._tabs:
             tab.set_colors(bg, panel, fg, accent, muted)
-        # update new button
-        for child in self.findChildren(QPushButton):
-            child.setStyleSheet(f"""
+        if self._new_btn:
+            self._new_btn.setStyleSheet(f"""
                 QPushButton {{
                     background: transparent; border: none; font-size: 18px;
                     font-weight: bold; color: {muted};
                 }}
                 QPushButton:hover {{ color: {fg}; }}
             """)
-        new_btn.clicked.connect(self.new_tab_requested.emit)
-        self._layout.addWidget(new_btn)
 
     def add_tab(self, doc: Document):
         tab = _TabButton(doc, self._selected_doc == doc)
+        tab.set_colors(self._bg, self._panel, self._fg, self._accent, self._muted)
         tab.clicked.connect(lambda: self.tab_selected.emit(doc))
         tab.close_requested.connect(lambda: self.tab_closed.emit(doc))
         self._tabs.append((doc, tab))

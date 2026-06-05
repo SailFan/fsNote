@@ -34,8 +34,14 @@ class MainWindow(QMainWindow):
         self.documents: list[Document] = []
         self.current_doc: Document | None = None
         self.font_size = 13
+        self.font_name = "Menlo" if sys.platform == "darwin" else ("Monospace" if sys.platform == "linux" else "Consolas")
         self.macro_actions: list[tuple[str, str, int, int]] = []
         self.is_recording = False
+        self._theme_colors = {
+            "bg": "#1e1e1e", "panel": "#252526", "fg": "#d4d4d4",
+            "input_bg": "#3c3c3c", "border": "#555",
+            "line_fg": "#858585", "accent": "#0e639c"
+        }
 
         self._init_ui()
         self._init_menus()
@@ -177,6 +183,11 @@ class MainWindow(QMainWindow):
         tool_menu.addAction(lower_act)
 
         tool_menu.addSeparator()
+        diff_act = QAction("文本对比(&D)...", self)
+        diff_act.triggered.connect(self._show_diff)
+        tool_menu.addAction(diff_act)
+
+        tool_menu.addSeparator()
         regex_act = QAction("正则批量处理(&R)...", self)
         regex_act.setShortcut(QKeySequence("Ctrl+Shift+X"))
         regex_act.triggered.connect(self._show_regex_batch)
@@ -238,25 +249,20 @@ class MainWindow(QMainWindow):
     def _create_editor(self, doc: Document) -> QPlainTextEdit:
         editor = QPlainTextEdit()
         editor.setPlainText(doc.text)
-        font_name = "Consolas"
-        if sys.platform == "darwin":
-            font_name = "Menlo"
-        elif sys.platform == "linux":
-            font_name = "Monospace"
-        editor.setFont(QFont(font_name, self.font_size))
+        editor.setFont(QFont(self.font_name, self.font_size))
         editor.setTabStopDistance(QFontMetricsF(editor.font()).horizontalAdvance(" ") * 4)
-        editor.setStyleSheet("""
-            QPlainTextEdit {
-                background-color: #1e1e1e;
-                color: #d4d4d4;
-                selection-background-color: #264f78;
-                border: none;
-            }
+        tc = self._theme_colors
+        editor.setStyleSheet(f"""
+            QPlainTextEdit {{
+                background-color: {tc["bg"]}; color: {tc["fg"]};
+                selection-background-color: #264f78; border: none;
+            }}
         """)
         editor.cursorPositionChanged.connect(lambda: self._update_cursor_pos(editor))
         editor.textChanged.connect(lambda: self._on_text_changed(doc, editor))
 
         line_area = LineNumberArea(editor)
+        line_area.set_colors(tc["bg"], tc["panel"], tc["line_fg"])
         editor.setViewportMargins(line_area._width(), 0, 0, 0)
         editor.blockCountChanged.connect(line_area.update_width)
         editor.updateRequest.connect(line_area.update_slot)
@@ -768,6 +774,143 @@ class MainWindow(QMainWindow):
 
         dialog.exec()
 
+    def _show_diff(self):
+        from PyQt6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QSplitter, QLabel, QTextEdit
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("文本对比")
+        dialog.resize(900, 550)
+        dialog.setStyleSheet("""
+            QDialog { background-color: #1e1e1e; }
+            QLabel { color: #d4d4d4; padding: 4px; }
+            QPlainTextEdit { background-color: #1e1e1e; color: #d4d4d4;
+                border: 1px solid #555; font-family: Menlo; font-size: 12px; }
+            QTextEdit { background-color: #1e1e1e; color: #d4d4d4;
+                border: 1px solid #555; font-family: Menlo; font-size: 12px; }
+        """)
+
+        layout = QVBoxLayout(dialog)
+        layout.setContentsMargins(8, 8, 8, 8)
+
+        top_row = QHBoxLayout()
+        top_row.addWidget(QLabel("左侧文本"))
+        top_row.addStretch()
+        top_row.addWidget(QLabel("右侧文本"))
+        layout.addLayout(top_row)
+
+        splitter = QSplitter()
+        left_edit = QTextEdit()
+        right_edit = QTextEdit()
+        left_edit.setAcceptRichText(False)
+        right_edit.setAcceptRichText(False)
+
+        if self.current_doc and self.current_doc.editor:
+            left_edit.setPlainText(self.current_doc.editor.toPlainText())
+
+        splitter.addWidget(left_edit)
+        splitter.addWidget(right_edit)
+        layout.addWidget(splitter, 1)
+
+        result_label = QLabel("")
+        result_label.setStyleSheet("color: #858585; padding: 2px 4px;")
+        layout.addWidget(result_label)
+
+        btn_row = QHBoxLayout()
+        compare_btn = QPushButton("逐行对比")
+        compare_btn.setStyleSheet("""
+            QPushButton { background: #0e639c; color: white; border: none;
+                padding: 6px 20px; border-radius: 3px; }
+            QPushButton:hover { background: #1177bb; }
+        """)
+        copy_left_btn = QPushButton("← 右侧覆盖左侧")
+        copy_left_btn.setStyleSheet(self._btn_style())
+        copy_right_btn = QPushButton("左侧覆盖右侧 →")
+        copy_right_btn.setStyleSheet(self._btn_style())
+        close_btn = QPushButton("关闭")
+        close_btn.setStyleSheet(self._btn_style())
+        close_btn.clicked.connect(dialog.accept)
+
+        copy_left_btn.clicked.connect(lambda: (
+            left_edit.setPlainText(right_edit.toPlainText()),
+            left_edit.setStyleSheet("background-color: #1e1e1e; color: #d4d4d4; border: 1px solid #555; font-family: Menlo; font-size: 12px;"),
+            result_label.setText("✅ 已从右侧覆盖左侧"),
+        ))
+        copy_right_btn.clicked.connect(lambda: (
+            right_edit.setPlainText(left_edit.toPlainText()),
+            right_edit.setStyleSheet("background-color: #1e1e1e; color: #d4d4d4; border: 1px solid #555; font-family: Menlo; font-size: 12px;"),
+            result_label.setText("✅ 已从左侧覆盖右侧"),
+        ))
+
+        btn_row.addWidget(compare_btn)
+        btn_row.addWidget(copy_left_btn)
+        btn_row.addWidget(copy_right_btn)
+        btn_row.addStretch()
+        btn_row.addWidget(close_btn)
+        layout.addLayout(btn_row)
+
+        def do_compare():
+            left_text = left_edit.toPlainText()
+            right_text = right_edit.toPlainText()
+
+            if not left_text and not right_text:
+                result_label.setText("两边都是空的")
+                return
+
+            left_lines = left_text.splitlines()
+            right_lines = right_text.splitlines()
+            max_lines = max(len(left_lines), len(right_lines))
+
+            same_count = 0
+            for i in range(max_lines):
+                l = left_lines[i] if i < len(left_lines) else ""
+                r = right_lines[i] if i < len(right_lines) else ""
+                if l or r:
+                    if l == r:
+                        same_count += 1
+
+            total = max_lines
+            diff_count = total - same_count if total > 0 else 0
+
+            def esc(s):
+                return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace(" ", "&nbsp;")
+
+            left_html = "<pre style='margin:0; font-family:Menlo; font-size:12px; background:#1e1e1e; color:#d4d4d4;'>"
+            right_html = "<pre style='margin:0; font-family:Menlo; font-size:12px; background:#1e1e1e; color:#d4d4d4;'>"
+
+            for i in range(max_lines):
+                l = left_lines[i] if i < len(left_lines) else ""
+                r = right_lines[i] if i < len(right_lines) else ""
+                if l == r and l == "" and r == "":
+                    continue
+                if l == r:
+                    left_html += f"<div style='background:#1a3a1a; color:#8bc34a;'>{esc(l)}</div>"
+                    right_html += f"<div style='background:#1a3a1a; color:#8bc34a;'>{esc(r)}</div>"
+                else:
+                    left_html += f"<div style='background:#3a1a1a; color:#ff6b6b;'>{esc(l) if l else '&nbsp;'}</div>"
+                    right_html += f"<div style='background:#3a1a1a; color:#ff6b6b;'>{esc(r) if r else '&nbsp;'}</div>"
+
+            left_html += "</pre>"
+            right_html += "</pre>"
+
+            left_edit.setHtml(left_html)
+            right_edit.setHtml(right_html)
+
+            if diff_count == 0:
+                result_label.setText(f"✅ 完全一致 ({total} 行)")
+            else:
+                pct = int(same_count / total * 100) if total > 0 else 0
+                result_label.setText(f"📊 共 {total} 行, 相同 {same_count} 行 ({pct}%), 差异 {diff_count} 行")
+
+        compare_btn.clicked.connect(do_compare)
+        dialog.exec()
+
+    def _btn_style(self) -> str:
+        return """
+            QPushButton { background: #3c3c3c; color: #d4d4d4; border: 1px solid #555;
+                padding: 6px 12px; border-radius: 3px; }
+            QPushButton:hover { background: #4a4a4a; }
+        """
+
     def _apply_regex_template(self, idx, templates, find_input, replace_input, dialog):
         if idx <= 0:
             return
@@ -845,8 +988,8 @@ class MainWindow(QMainWindow):
 
     def _apply_font(self, name: str, size: int, dialog):
         self.font_size = size
-        font_name = name
-        font = QFont(font_name, size)
+        self.font_name = name
+        font = QFont(name, size)
         for doc in self.documents:
             if doc.editor:
                 doc.editor.setFont(font)
@@ -933,7 +1076,7 @@ class MainWindow(QMainWindow):
         }
         bg, panel, fg, input_bg, border, line_fg, accent = colors.get(theme, colors["dark"])
 
-        self._theme_data = {
+        self._theme_colors = {
             "bg": bg, "panel": panel, "fg": fg,
             "input_bg": input_bg, "border": border,
             "line_fg": line_fg, "accent": accent
@@ -1043,12 +1186,7 @@ class MainWindow(QMainWindow):
         if size < 6 or size > 48:
             return
         self.font_size = size
-        font_name = "Consolas"
-        if sys.platform == "darwin":
-            font_name = "Menlo"
-        elif sys.platform == "linux":
-            font_name = "Monospace"
-        font = QFont(font_name, size)
+        font = QFont(self.font_name, size)
         for doc in self.documents:
             if doc.editor:
                 doc.editor.setFont(font)
